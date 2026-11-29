@@ -73,6 +73,17 @@ cd src-tauri && cargo test -- --ignored live_
   `src-tauri/src/roblox/rpc.rs`. Games that don't print them (Arsenal, for
   one) only get the stats.
 
+## FastFlags
+
+Roblox only reads the 18 FastFlags on its
+[official allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569)
+(checked November 2026) and ignores the rest. `src/lib/flagCatalog.ts` turns
+all 18 into Quick settings with Performance / Balanced / Quality presets, used
+on the FastFlags page and in profiles. Anything else is labelled "Ignored" in
+the editor. Flags that give an unfair advantage (desync, noclip, fake lag…)
+are deliberately not included. Descriptions draw on community notes in
+[Dantezz025/Roblox-Fast-Flags](https://github.com/Dantezz025/Roblox-Fast-Flags) (MIT).
+
 ## History, stats and profiles
 
 - **History** is saved to `history.jsonl` in Orbit's config folder, with each
@@ -147,7 +158,6 @@ in the Roblox install, because Roblox replaces that folder on every update.
 
 - [ ] Detect the version of an official (non-Orbit) Roblox install on macOS
 - [ ] Download Windows packages in parallel (they're sequential now)
-- [ ] Load the official FastFlag allowlist and flag unsupported entries
 - [ ] Back up files that mods replace so disabling a mod restores them
 - [ ] Re-register the link handler after Roblox updates on Windows
 - [ ] Profiles, server-region display, Orbit self-updater, code signing

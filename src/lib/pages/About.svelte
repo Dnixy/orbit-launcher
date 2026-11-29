@@ -24,6 +24,7 @@
   </SettingGroup>
   <SettingGroup title="Credits">
     <SettingRow icon={Heart} title="Inspired by Bloxstrap, Fishstrap and AppleBlox" description="Community launchers that showed what Roblox launching could be." />
+    <SettingRow icon={Heart} title="FastFlag notes" description="Quick settings follow Roblox's official FastFlag allowlist, with descriptions informed by community testing in Dantezz025/Roblox-Fast-Flags (MIT)." />
     <SettingRow icon={Scale} title="Not affiliated with Roblox" description="Orbit is an independent project. Roblox is a trademark of Roblox Corporation." />
   </SettingGroup>
 </div>

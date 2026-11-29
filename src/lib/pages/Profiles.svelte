@@ -3,18 +3,23 @@
   import PageHeader from "../components/PageHeader.svelte";
   import GameIcon from "../components/GameIcon.svelte";
   import FlagRows from "../components/FlagRows.svelte";
+  import FlagQuickSettings from "../components/FlagQuickSettings.svelte";
   import Banner from "../components/Banner.svelte";
   import { api } from "../api";
   import { places, loadPlaces, joinUrl } from "../places.svelte";
   import { profileStore, loadProfiles, saveSoon, parseGameId } from "../profiles.svelte";
   import { play } from "../launch.svelte";
-  import type { ModInfo, Profile } from "../types";
+  import type { ModInfo, Platform, Profile } from "../types";
 
   let mods = $state<ModInfo[]>([]);
   let recent = $state<number[]>([]);
   let open = $state<string | null>(null);
   let gameInput = $state("");
   let inputError = $state<string | null>(null);
+  let platform = $state<Platform>("windows");
+  // Bumped when quick settings change a profile's flags, so the raw list re-reads them.
+  let flagsVersion = $state(0);
+  let showRaw = $state(false);
 
   $effect(() => {
     loadProfiles().then(() => {
@@ -22,6 +27,7 @@
       if (!open && profileStore.list.length === 1) open = profileStore.list[0].id;
     });
     api.listMods().then((m) => (mods = m));
+    api.status().then((st) => (platform = st.platform));
     // Most-played games, as quick picks when adding games to a profile.
     api.sessions().then((s) => {
       const time = new Map<number, number>();
@@ -166,8 +172,16 @@
           <!-- FastFlags -->
           <div>
             <div class="mb-1 text-xs font-medium text-muted">FastFlags</div>
-            <p class="mb-2 text-xs text-subtle">Added on top of your FastFlags page; these win when both set the same flag.</p>
-            <FlagRows value={p.flags} onchange={(f) => { p.flags = f; saveSoon(); }} />
+            <p class="mb-3 text-xs text-subtle">Added on top of your FastFlags page; these win when both set the same flag.</p>
+            <FlagQuickSettings flags={p.flags} {platform} onchange={(f) => { p.flags = f; flagsVersion++; saveSoon(); }} />
+            <button class="btn btn-ghost mt-3 text-xs" onclick={() => (showRaw = !showRaw)} aria-expanded={showRaw}>
+              <ChevronDown class="h-3.5 w-3.5 transition-transform {showRaw ? 'rotate-180' : ''}" /> {showRaw ? "Hide" : "Show"} raw flags ({Object.keys(p.flags).length})
+            </button>
+            {#if showRaw}
+              {#key flagsVersion}
+                <div class="mt-2"><FlagRows value={p.flags} onchange={(f) => { p.flags = f; saveSoon(); }} /></div>
+              {/key}
+            {/if}
           </div>
 
           <!-- Mods -->

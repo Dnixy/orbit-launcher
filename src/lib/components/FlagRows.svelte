@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { Plus, Trash2 } from "@lucide/svelte";
+  import { isAllowed } from "../flagCatalog";
   import type { FastFlags, FlagValue } from "../types";
 
   /** Compact FastFlags editor. Calls `onchange` with the flags after every edit. */
@@ -27,7 +28,12 @@
 <div class="flex flex-col gap-1">
   {#each rows as row (row.id)}
     <div class="grid grid-cols-[1fr_140px_32px] items-center gap-2">
-      <input class="field font-mono text-xs" placeholder="FFlagName" bind:value={row.key} oninput={emit} spellcheck="false" aria-label="Flag name" />
+      <div class="relative">
+        <input class="field font-mono text-xs {row.key.trim() && !isAllowed(row.key) ? 'pr-20 text-muted line-through decoration-subtle' : ''}" placeholder="FFlagName" bind:value={row.key} oninput={emit} spellcheck="false" aria-label="Flag name" />
+        {#if row.key.trim() && !isAllowed(row.key)}
+          <span class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-medium text-warn" title="Not on Roblox's allowlist">Ignored</span>
+        {/if}
+      </div>
       <input class="field font-mono text-xs" placeholder="value" bind:value={row.value} oninput={emit} spellcheck="false" aria-label="Value of {row.key}" />
       <button class="btn btn-ghost btn-icon hover:text-danger" aria-label="Remove {row.key || 'flag'}" onclick={() => { rows.splice(rows.indexOf(row), 1); emit(); }}>
         <Trash2 class="h-4 w-4" />
