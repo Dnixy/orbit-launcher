@@ -41,7 +41,16 @@ Orbit installs its own copy of Roblox, so it never fights Roblox's installer:
 
 If you already have Roblox installed the usual way, Orbit uses that until you
 install or update from Orbit. With "Keep Roblox up to date" on, Orbit checks
-for a new version before each launch and installs it first.
+for a new version when it opens and installs it in the background, so
+pressing Launch never waits on the network.
+
+## While you play
+
+By default Orbit closes its window once Roblox starts (Behaviour → When Roblox
+starts → Background). That frees the WebView's memory; only the Rust process
+stays, for Discord presence and game history, with a tray icon to reopen the
+window. Orbit quits by itself when Roblox closes. Measured on macOS (debug
+build): ≈135 MB with the window open, ≈65 MB in the background.
 
 Live install tests (download real Roblox builds into a temp folder):
 
@@ -64,7 +73,7 @@ It needs a Discord application, once:
 3. Copy the **Application ID** and build with it:
    `ORBIT_DISCORD_CLIENT_ID=123… npm run tauri dev` (or set `CLIENT_ID` in
    `src-tauri/src/discord.rs`). For releases, add it as a GitHub secret.
-4. Try it without Roblox: `cd src-tauri && ORBIT_DISCORD_CLIENT_ID=123… cargo test -- --ignored live_discord --nocapture`
+4. Try it without Roblox: `cd src-tauri && ORBIT_DISCORD_CLIENT_ID=123… cargo test -- --ignored manual_discord --nocapture`
    shows a sample card on your profile for 20 seconds.
 
 ## How it's laid out

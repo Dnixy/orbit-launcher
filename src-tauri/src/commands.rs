@@ -7,11 +7,13 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
+    background,
     discord::{DiscordHandle, DiscordStatus, Msg},
     error::{Error, Result},
     platform::{self, Os, RobloxInstall},
     roblox::{activity::ActivityEvent, fflags, games, install, mods, version},
     state::{AppState, Settings},
+    updates,
 };
 
 #[derive(Serialize)]
@@ -30,8 +32,14 @@ pub fn get_status(app: AppHandle) -> Status {
 }
 
 #[tauri::command]
-pub async fn latest_version() -> Result<version::VersionInfo> {
-    version::latest(platform::current().binary_type()).await
+pub async fn latest_version(app: AppHandle) -> Result<version::VersionInfo> {
+    let state = app.state::<AppState>();
+    if let Some(latest) = updates::cached(&state) {
+        return Ok(latest);
+    }
+    let latest = version::latest(platform::current().binary_type()).await?;
+    updates::store(&state, latest.clone());
+    Ok(latest)
 }
 
 /// Async so it runs off the main thread and progress events reach the UI live.
@@ -68,20 +76,14 @@ pub fn install_latest(app: &AppHandle) -> Result<RobloxInstall> {
 
     let p = platform::current();
     let client = install::client()?;
-    let latest = version::latest_blocking(&client, p.binary_type())?;
+    let latest = match updates::cached(&state) {
+        Some(latest) => latest,
+        None => updates::check(app)?,
+    };
     let report = |progress: install::Progress| {
         let _ = app.emit("install://progress", progress);
     };
     p.install(&client, &latest.client_version_upload, &state.roblox_dir(), &report)
-}
-
-/// Does this install need replacing with the latest version?
-fn needs_update(install: Option<&RobloxInstall>, latest: &str) -> bool {
-    match install {
-        None => true,
-        // Official installs we can't read the version of are left alone.
-        Some(i) => i.version_hash.as_deref().is_some_and(|v| v != latest),
-    }
 }
 
 /// Update Roblox if needed, write FastFlags, apply mods, then start it.
@@ -91,17 +93,24 @@ pub fn launch(app: &AppHandle, url: Option<&str>) -> Result<()> {
     let settings = state.settings.lock().unwrap().clone();
     let mut install = p.find_install(&state.roblox_dir());
 
-    if settings.auto_update || install.is_none() {
-        let latest = install::client().and_then(|c| version::latest_blocking(&c, p.binary_type()));
-        match latest {
-            Ok(latest) if needs_update(install.as_ref(), &latest.client_version_upload) => {
+    // An update started when Orbit opened may still be running.
+    if state.installing.load(Ordering::SeqCst) {
+        progress(app, "updating");
+        updates::wait_for_install(&state);
+        install = p.find_install(&state.roblox_dir());
+    }
+    if install.is_none() {
+        progress(app, "updating");
+        install = Some(install_latest(app)?);
+    } else if settings.auto_update {
+        // Use the check from startup; never wait on the network here.
+        match updates::cached(&state) {
+            Some(latest) if updates::needs_update(install.as_ref(), &latest.client_version_upload) => {
                 progress(app, "updating");
                 install = Some(install_latest(app)?);
             }
-            Ok(_) => {}
-            // Offline: play what's installed rather than refusing to start.
-            Err(err) if install.is_some() => eprintln!("update check failed, launching anyway: {err}"),
-            Err(err) => return Err(err),
+            Some(_) => {}
+            None => updates::check_in_background(app),
         }
     }
     let install = install.ok_or(Error::NotInstalled)?;
@@ -120,8 +129,17 @@ pub fn launch(app: &AppHandle, url: Option<&str>) -> Result<()> {
     p.launch(&install, url)?;
     progress(app, "done");
 
-    if settings.close_on_launch {
-        app.exit(0);
+    background::watch_roblox(app);
+    match settings.after_launch.as_str() {
+        "quit" => app.exit(0),
+        "background" => {
+            // Let the "Roblox is starting" dialog show before the window closes.
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            background::enter(app)?;
+        }
+        // Started from a website link with no window: show it.
+        _ if app.get_webview_window("main").is_none() => background::show_window(app)?,
+        _ => {}
     }
     Ok(())
 }

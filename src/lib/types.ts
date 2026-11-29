@@ -28,13 +28,16 @@ export interface Settings {
   discordAllowJoin: boolean;
   fastFlagsEnabled: boolean;
   modsEnabled: boolean;
-  closeOnLaunch: boolean;
+  /** What Orbit does once Roblox has started. */
+  afterLaunch: AfterLaunch;
   autoUpdate: boolean;
   disabledMods: string[];
   theme: Theme;
   /** Hex colour, e.g. "#6d8bff". */
   accent: string;
 }
+
+export type AfterLaunch = "background" | "open" | "quit";
 
 export type Theme = "system" | "dark" | "light";
 

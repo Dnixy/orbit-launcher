@@ -1,12 +1,14 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
 mod commands;
 mod discord;
 mod error;
 mod platform;
 mod roblox;
 mod state;
+mod updates;
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -18,10 +20,7 @@ fn main() {
             match roblox::deeplink::find_url(&argv) {
                 Some(url) => handle_link(app, url),
                 None => {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
+                    let _ = background::show_window(app);
                 }
             }
         }))
@@ -32,10 +31,14 @@ fn main() {
             app.manage(discord::spawn(app.handle().clone(), settings.discord_rpc, settings.discord_allow_join));
             roblox::activity::spawn_watcher(app.handle().clone());
 
-            // Started by a roblox-player:// link (Windows passes it as an argument).
+            updates::check_in_background(app.handle());
+
+            // Started by a roblox-player:// link (Windows passes it as an argument):
+            // launch straight away without opening the window.
             let args: Vec<String> = std::env::args().collect();
-            if let Some(url) = roblox::deeplink::find_url(&args) {
-                handle_link(app.handle(), url);
+            match roblox::deeplink::find_url(&args) {
+                Some(url) => handle_link(app.handle(), url),
+                None => background::show_window(app.handle())?,
             }
             Ok(())
         })
@@ -59,18 +62,28 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build Orbit");
 
-    app.run(|handle, event| {
+    app.run(|handle, event| match event {
         // macOS delivers roblox-player:// links as an Apple Event, not an argument.
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Opened { urls } = event {
+        tauri::RunEvent::Opened { urls } => {
             for url in urls {
                 if roblox::deeplink::is_roblox_url(url.as_str()) {
                     handle_link(handle, url.to_string());
                 }
             }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (handle, event);
+        // Dock icon clicked while running in the background.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => {
+            let _ = background::show_window(handle);
+        }
+        // Closing the last window normally quits, except in background mode.
+        tauri::RunEvent::ExitRequested { api, code, .. } => {
+            if code.is_none() && background::in_background(handle) {
+                api.prevent_exit();
+            }
+        }
+        _ => {}
     });
 }
 

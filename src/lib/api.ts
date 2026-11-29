@@ -21,7 +21,7 @@ export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 const mock = {
   discord: { configured: true, enabled: true, connected: true, presence: { inGame: false, details: "In the launcher", state: "Picking a game", detailsUrl: null, largeImage: "orbit", largeText: "Orbit", smallImage: null, smallText: null, startedAt: Date.now() - 84_000, buttons: [] } } as DiscordStatus,
   status: { platform: "macos", launcherVersion: "0.1.0-dev", install: { path: "/Applications/Roblox.app", executable: "/Applications/Roblox.app/Contents/MacOS/RobloxPlayer", versionHash: "version-old", managed: true } } satisfies Status,
-  settings: { discordRpc: true, discordAllowJoin: false, fastFlagsEnabled: true, modsEnabled: true, closeOnLaunch: false, autoUpdate: true, disabledMods: [], theme: "system", accent: "#6d8bff" } as Settings,
+  settings: { discordRpc: true, discordAllowJoin: false, fastFlagsEnabled: true, modsEnabled: true, afterLaunch: "background", autoUpdate: true, disabledMods: [], theme: "system", accent: "#6d8bff" } as Settings,
   flags: { DFIntTaskSchedulerTargetFps: 144, FFlagDebugGraphicsPreferVulkan: false } as FastFlags,
   mods: [
     { name: "Custom Font", path: "~/mods/Custom Font", fileCount: 3, enabled: true },

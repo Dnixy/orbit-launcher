@@ -99,6 +99,10 @@ impl Platform for MacOs {
         Ok(())
     }
 
+    fn is_roblox_running(&self) -> bool {
+        Command::new("/usr/bin/pgrep").args(["-x", "RobloxPlayer"]).output().map(|o| o.status.success()).unwrap_or(false)
+    }
+
     fn reveal(&self, path: &Path) -> Result<()> {
         Command::new("open").arg(path).spawn()?;
         Ok(())

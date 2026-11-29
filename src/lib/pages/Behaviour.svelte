@@ -1,5 +1,18 @@
 <script lang="ts">
-  import { Flag, Puzzle, LogOut, RefreshCw, Download } from "@lucide/svelte";
+  import { Flag, Puzzle, LogOut, RefreshCw, Download, MemoryStick, AppWindow, Power } from "@lucide/svelte";
+  import Segmented from "../components/Segmented.svelte";
+  import type { AfterLaunch } from "../types";
+
+  const afterOptions: { value: AfterLaunch; label: string; icon: typeof AppWindow }[] = [
+    { value: "background", label: "Background", icon: MemoryStick },
+    { value: "open", label: "Stay open", icon: AppWindow },
+    { value: "quit", label: "Quit", icon: Power },
+  ];
+  const afterHints: Record<AfterLaunch, string> = {
+    background: "Closes the window to free memory. Discord presence and game history keep running from the tray, and Orbit quits when Roblox does.",
+    open: "Keeps the Orbit window open while you play.",
+    quit: "Quits Orbit completely. Discord presence and game history stop.",
+  };
   import PageHeader from "../components/PageHeader.svelte";
   import SettingGroup from "../components/SettingGroup.svelte";
   import SettingRow from "../components/SettingRow.svelte";
@@ -13,7 +26,7 @@
 {#if store.settings}
   <div class="flex flex-col gap-6">
     <SettingGroup title="Roblox">
-      <SettingRow icon={RefreshCw} title="Keep Roblox up to date" description="Check for a new version before every launch and install it first.">
+      <SettingRow icon={RefreshCw} title="Keep Roblox up to date" description="Checks when Orbit opens and installs updates in the background, so launching never waits.">
         <Switch label="Keep Roblox up to date" checked={store.settings.autoUpdate} onchange={(v) => updateSettings({ autoUpdate: v })} />
       </SettingRow>
       <SettingRow
@@ -35,8 +48,8 @@
     </SettingGroup>
 
     <SettingGroup title="After launching">
-      <SettingRow icon={LogOut} title="Close Orbit" description="Quit once Roblox has started. Game history stops recording while Orbit is closed.">
-        <Switch label="Close Orbit after launching" checked={store.settings.closeOnLaunch} onchange={(v) => updateSettings({ closeOnLaunch: v })} />
+      <SettingRow icon={LogOut} title="When Roblox starts" description={afterHints[store.settings.afterLaunch]}>
+        <Segmented label="When Roblox starts" options={afterOptions} value={store.settings.afterLaunch} onchange={(v) => updateSettings({ afterLaunch: v })} />
       </SettingRow>
     </SettingGroup>
   </div>

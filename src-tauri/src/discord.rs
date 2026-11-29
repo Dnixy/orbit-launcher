@@ -299,10 +299,10 @@ mod tests {
     }
 
     /// Shows a sample in-game card on your real Discord profile for 20 seconds.
-    /// ORBIT_DISCORD_CLIENT_ID=… cargo test -- --ignored live_discord --nocapture
+    /// ORBIT_DISCORD_CLIENT_ID=… cargo test -- --ignored manual_discord --nocapture
     #[test]
     #[ignore]
-    fn live_discord() {
+    fn manual_discord() {
         let id = std::env::var("ORBIT_DISCORD_CLIENT_ID").unwrap_or_else(|_| CLIENT_ID.to_string());
         let mut client = DiscordIpcClient::new(&id);
         client.connect().expect("couldn't reach Discord; is it running?");

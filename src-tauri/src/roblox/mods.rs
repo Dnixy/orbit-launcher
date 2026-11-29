@@ -2,7 +2,12 @@
 //! `Mods/My Font/fonts/arial.ttf`. Enabled mods are copied over `content`
 //! before each launch, so they survive Roblox updates.
 
-use std::{fs, io, path::Path};
+use std::{
+    collections::HashMap,
+    fs, io,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use serde::Serialize;
 
@@ -37,15 +42,65 @@ pub fn list(mods_dir: &Path, disabled: &[String]) -> Result<Vec<ModInfo>> {
     Ok(mods)
 }
 
+/// Record of what Orbit copied, kept inside Roblox's content folder. A Roblox
+/// update replaces that folder, record included, so everything is re-copied.
+const RECORD: &str = ".orbit-mods.json";
+
 /// Copy enabled mods into `content_dir`, in name order (later names win).
+/// Files already copied and unchanged since are skipped. Returns how many
+/// files were copied.
 /// TODO: back up the files a mod replaces so disabling it restores them
 /// without waiting for a Roblox reinstall.
 pub fn apply(mods_dir: &Path, disabled: &[String], content_dir: &Path) -> Result<usize> {
-    let mut copied = 0;
+    // relative path → source file it should come from (later mods override earlier ones)
+    let mut wanted: HashMap<PathBuf, PathBuf> = HashMap::new();
     for m in list(mods_dir, disabled)?.into_iter().filter(|m| m.enabled) {
-        copied += copy_tree(Path::new(&m.path), content_dir)?;
+        collect(Path::new(&m.path), Path::new(""), &mut wanted)?;
     }
+
+    let record_path = content_dir.join(RECORD);
+    let previous: HashMap<String, String> =
+        fs::read_to_string(&record_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut record = HashMap::new();
+    let mut copied = 0;
+    for (rel, src) in &wanted {
+        let key = rel.to_string_lossy().replace('\\', "/");
+        let stamp = stamp(src)?;
+        let dest = content_dir.join(rel);
+        let unchanged = previous.get(&key) == Some(&stamp)
+            && fs::metadata(&dest).is_ok_and(|d| d.len() == fs::metadata(src).map(|s| s.len()).unwrap_or(u64::MAX));
+        if !unchanged {
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(src, &dest)?;
+            copied += 1;
+        }
+        record.insert(key, stamp);
+    }
+    fs::create_dir_all(content_dir)?;
+    fs::write(&record_path, serde_json::to_string(&record)?)?;
     Ok(copied)
+}
+
+/// Identifies a version of a source file: its source path, size and modified time.
+fn stamp(src: &Path) -> io::Result<String> {
+    let meta = fs::metadata(src)?;
+    let modified = meta.modified()?.duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    Ok(format!("{}|{}|{}", src.display(), meta.len(), modified))
+}
+
+fn collect(dir: &Path, rel: &Path, out: &mut HashMap<PathBuf, PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)?.flatten() {
+        let path = entry.path();
+        let rel = rel.join(entry.file_name());
+        if path.is_dir() {
+            collect(&path, &rel, out)?;
+        } else {
+            out.insert(rel, path);
+        }
+    }
+    Ok(())
 }
 
 fn count_files(dir: &Path) -> usize {
@@ -59,18 +114,35 @@ fn count_files(dir: &Path) -> usize {
         .unwrap_or(0)
 }
 
-fn copy_tree(src: &Path, dst: &Path) -> io::Result<usize> {
-    fs::create_dir_all(dst)?;
-    let mut copied = 0;
-    for entry in fs::read_dir(src)?.flatten() {
-        let from = entry.path();
-        let to = dst.join(entry.file_name());
-        if from.is_dir() {
-            copied += copy_tree(&from, &to)?;
-        } else {
-            fs::copy(&from, &to)?;
-            copied += 1;
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_only_what_changed() {
+        let root = std::env::temp_dir().join(format!("orbit-mods-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (mods, content) = (root.join("Mods"), root.join("content"));
+        fs::create_dir_all(mods.join("Font/fonts")).unwrap();
+        fs::create_dir_all(mods.join("Sound/sounds")).unwrap();
+        fs::write(mods.join("Font/fonts/a.ttf"), "font").unwrap();
+        fs::write(mods.join("Sound/sounds/oof.ogg"), "oof").unwrap();
+
+        assert_eq!(apply(&mods, &[], &content).unwrap(), 2, "first launch copies everything");
+        assert_eq!(apply(&mods, &[], &content).unwrap(), 0, "nothing changed");
+
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(mods.join("Sound/sounds/oof.ogg"), "new oof").unwrap();
+        assert_eq!(apply(&mods, &[], &content).unwrap(), 1, "only the edited file");
+        assert_eq!(fs::read_to_string(content.join("sounds/oof.ogg")).unwrap(), "new oof");
+
+        // Roblox update: fresh content folder without the record.
+        fs::remove_dir_all(&content).unwrap();
+        assert_eq!(apply(&mods, &[], &content).unwrap(), 2, "re-copied after a Roblox update");
+
+        // Someone replaced a modded file (e.g. Roblox repaired itself).
+        fs::write(content.join("fonts/a.ttf"), "original roblox font").unwrap();
+        assert_eq!(apply(&mods, &[], &content).unwrap(), 1, "restored");
+        fs::remove_dir_all(&root).unwrap();
     }
-    Ok(copied)
 }

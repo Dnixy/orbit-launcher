@@ -105,6 +105,17 @@ impl Platform for Windows {
         Ok(())
     }
 
+    fn is_roblox_running(&self) -> bool {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000; // no console flash
+        Command::new("tasklist")
+            .args(["/FI", &format!("IMAGENAME eq {PLAYER_EXE}"), "/NH", "/FO", "CSV"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(PLAYER_EXE))
+            .unwrap_or(false)
+    }
+
     fn reveal(&self, path: &Path) -> Result<()> {
         Command::new("explorer").arg(path).spawn()?;
         Ok(())

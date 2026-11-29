@@ -63,6 +63,9 @@ pub trait Platform: Send + Sync {
     /// Make Orbit the handler for roblox-player:// links.
     fn register_protocol_handler(&self, bundle_id: &str) -> Result<()>;
 
+    /// Whether the Roblox player is running right now.
+    fn is_roblox_running(&self) -> bool;
+
     /// Show a folder in Explorer / Finder.
     fn reveal(&self, path: &Path) -> Result<()>;
 }

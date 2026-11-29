@@ -39,6 +39,9 @@ impl Platform for Unsupported {
     fn register_protocol_handler(&self, _: &str) -> Result<()> {
         Err(Error::Unsupported)
     }
+    fn is_roblox_running(&self) -> bool {
+        false
+    }
     fn reveal(&self, _: &Path) -> Result<()> {
         Err(Error::Unsupported)
     }
