@@ -45,42 +45,70 @@ pub fn list(mods_dir: &Path, disabled: &[String]) -> Result<Vec<ModInfo>> {
 /// Record of what Orbit copied, kept inside Roblox's content folder. A Roblox
 /// update replaces that folder, record included, so everything is re-copied.
 const RECORD: &str = ".orbit-mods.json";
+/// Roblox's own files that a mod replaced, so turning the mod off restores them.
+const BACKUP: &str = ".orbit-backup";
 
-/// Copy enabled mods into `content_dir`, in name order (later names win).
-/// Files already copied and unchanged since are skipped. Returns how many
-/// files were copied.
-/// TODO: back up the files a mod replaces so disabling it restores them
-/// without waiting for a Roblox reinstall.
+/// Make `content_dir` match the enabled mods, in name order (later names win):
+/// copy new or changed files (skipping unchanged ones), back up Roblox's
+/// originals before replacing them, and undo files from mods no longer
+/// enabled. Returns how many files were copied or restored.
 pub fn apply(mods_dir: &Path, disabled: &[String], content_dir: &Path) -> Result<usize> {
-    // relative path → source file it should come from (later mods override earlier ones)
+    // relative path → source file it should come from
     let mut wanted: HashMap<PathBuf, PathBuf> = HashMap::new();
     for m in list(mods_dir, disabled)?.into_iter().filter(|m| m.enabled) {
         collect(Path::new(&m.path), Path::new(""), &mut wanted)?;
     }
 
+    fs::create_dir_all(content_dir)?;
     let record_path = content_dir.join(RECORD);
+    let backup_dir = content_dir.join(BACKUP);
     let previous: HashMap<String, String> =
         fs::read_to_string(&record_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let mut record = HashMap::new();
-    let mut copied = 0;
+    let mut changed = 0;
+
     for (rel, src) in &wanted {
-        let key = rel.to_string_lossy().replace('\\', "/");
+        let key = key(rel);
         let stamp = stamp(src)?;
         let dest = content_dir.join(rel);
         let unchanged = previous.get(&key) == Some(&stamp)
             && fs::metadata(&dest).is_ok_and(|d| d.len() == fs::metadata(src).map(|s| s.len()).unwrap_or(u64::MAX));
         if !unchanged {
+            // First time a mod covers this file: if it's Roblox's, keep a copy.
+            let backup = backup_dir.join(rel);
+            if !previous.contains_key(&key) && dest.is_file() && !backup.exists() {
+                fs::create_dir_all(backup.parent().unwrap_or(&backup_dir))?;
+                fs::copy(&dest, &backup)?;
+            }
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent)?;
             }
             fs::copy(src, &dest)?;
-            copied += 1;
+            changed += 1;
         }
         record.insert(key, stamp);
     }
-    fs::create_dir_all(content_dir)?;
+
+    // Files from mods that are no longer enabled: put Roblox's back, or remove ours.
+    for key in previous.keys().filter(|k| !record.contains_key(*k)) {
+        let rel = PathBuf::from(key);
+        let dest = content_dir.join(&rel);
+        let backup = backup_dir.join(&rel);
+        if backup.is_file() {
+            fs::copy(&backup, &dest)?;
+            fs::remove_file(&backup)?;
+        } else if dest.is_file() {
+            fs::remove_file(&dest)?;
+        }
+        changed += 1;
+    }
+
     fs::write(&record_path, serde_json::to_string(&record)?)?;
-    Ok(copied)
+    Ok(changed)
+}
+
+fn key(rel: &Path) -> String {
+    rel.to_string_lossy().replace('\\', "/")
 }
 
 /// Identifies a version of a source file: its source path, size and modified time.
@@ -143,6 +171,35 @@ mod tests {
         // Someone replaced a modded file (e.g. Roblox repaired itself).
         fs::write(content.join("fonts/a.ttf"), "original roblox font").unwrap();
         assert_eq!(apply(&mods, &[], &content).unwrap(), 1, "restored");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn disabling_a_mod_restores_roblox_files() {
+        let root = std::env::temp_dir().join(format!("orbit-mods-restore-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (mods, content) = (root.join("Mods"), root.join("content"));
+        // Roblox's own file, and a mod that replaces it plus adds a new one.
+        fs::create_dir_all(content.join("sounds")).unwrap();
+        fs::write(content.join("sounds/oof.ogg"), "roblox oof").unwrap();
+        fs::create_dir_all(mods.join("Old Oof/sounds")).unwrap();
+        fs::write(mods.join("Old Oof/sounds/oof.ogg"), "classic oof").unwrap();
+        fs::write(mods.join("Old Oof/sounds/extra.ogg"), "extra").unwrap();
+
+        apply(&mods, &[], &content).unwrap();
+        assert_eq!(fs::read_to_string(content.join("sounds/oof.ogg")).unwrap(), "classic oof");
+
+        // Turn the mod off (or launch with a profile that doesn't use it).
+        let off = vec!["Old Oof".to_string()];
+        assert_eq!(apply(&mods, &off, &content).unwrap(), 2);
+        assert_eq!(fs::read_to_string(content.join("sounds/oof.ogg")).unwrap(), "roblox oof", "original back");
+        assert!(!content.join("sounds/extra.ogg").exists(), "added file removed");
+        assert!(!content.join(".orbit-backup/sounds/oof.ogg").exists(), "backup cleaned up");
+
+        // And on again: backed up again, modded again.
+        apply(&mods, &[], &content).unwrap();
+        assert_eq!(fs::read_to_string(content.join("sounds/oof.ogg")).unwrap(), "classic oof");
+        assert_eq!(fs::read_to_string(content.join(".orbit-backup/sounds/oof.ogg")).unwrap(), "roblox oof");
         fs::remove_dir_all(&root).unwrap();
     }
 }

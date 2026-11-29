@@ -4,8 +4,10 @@
 mod background;
 mod commands;
 mod discord;
+mod history;
 mod error;
 mod platform;
+mod profiles;
 mod roblox;
 mod state;
 mod updates;
@@ -62,6 +64,9 @@ fn main() {
             commands::get_game_stats,
             commands::get_server_info,
             commands::get_live_details,
+            commands::get_sessions,
+            commands::get_profiles,
+            commands::save_profiles,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Orbit");

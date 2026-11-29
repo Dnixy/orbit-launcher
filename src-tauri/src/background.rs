@@ -107,6 +107,8 @@ pub fn watch_roblox(app: &AppHandle) {
             if missing < 2 {
                 continue;
             }
+            // Roblox quit or crashed without logging a leave.
+            crate::roblox::activity::close_open_session(&app, crate::roblox::activity::now_ms());
             app.state::<DiscordHandle>().send(Msg::Left);
             app.state::<AppState>().set_current_game(&app, None);
             app.state::<AppState>().watching_roblox.store(false, Ordering::SeqCst);

@@ -7,11 +7,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
-    background,
+    background, profiles,
     discord::{DiscordHandle, DiscordStatus, Msg},
     error::{Error, Result},
     platform::{self, Os, RobloxInstall},
-    roblox::{activity::ActivityEvent, fflags, games, install, mods, version},
+    roblox::{activity::ActivityEvent, deeplink, fflags, games, install, mods, version},
     state::{AppState, Settings},
     updates,
 };
@@ -115,15 +115,27 @@ pub fn launch(app: &AppHandle, url: Option<&str>) -> Result<()> {
     }
     let install = install.ok_or(Error::NotInstalled)?;
 
+    // Per-game profile, if the link says which game this is.
+    let profiles = profiles::load(&state.profiles_path());
+    let profile = url.and_then(deeplink::place_id).and_then(|id| profiles::for_place(&profiles, id));
+    if let Some(p) = profile {
+        let _ = app.emit("launch://profile", &p.name);
+    }
+
     progress(app, "flags");
-    // Turning FastFlags off writes an empty file so old flags don't linger.
-    let flags = if settings.fast_flags_enabled { fflags::read(&state.flags_path())? } else { fflags::Flags::new() };
-    fflags::write(&p.fast_flags_file(&install), &flags)?;
+    // Turning FastFlags off writes only the profile's (or nothing), so old flags don't linger.
+    let global = if settings.fast_flags_enabled { fflags::read(&state.flags_path())? } else { fflags::Flags::new() };
+    fflags::write(&p.fast_flags_file(&install), &profiles::merge_flags(&global, profile))?;
 
     progress(app, "mods");
-    if settings.mods_enabled {
-        mods::apply(&state.mods_dir(), &settings.disabled_mods, &p.content_dir(&install))?;
-    }
+    let all_mods: Vec<String> = mods::list(&state.mods_dir(), &[])?.into_iter().map(|m| m.name).collect();
+    // "Apply mods" off means every mod off, which also restores Roblox's files.
+    let disabled = if settings.mods_enabled || profile.is_some_and(|p| p.mods.is_some()) {
+        profiles::disabled_mods(&all_mods, &settings.disabled_mods, profile)
+    } else {
+        all_mods.clone()
+    };
+    mods::apply(&state.mods_dir(), &disabled, &p.content_dir(&install))?;
 
     progress(app, "starting");
     p.launch(&install, url)?;
@@ -231,4 +243,22 @@ pub async fn get_server_info(place_id: u64, job_id: String) -> Result<Option<gam
 #[tauri::command]
 pub fn get_live_details(state: State<'_, AppState>) -> crate::roblox::rpc::LiveDetails {
     state.live_details()
+}
+
+/// All play sessions, oldest first, from saved history.
+#[tauri::command]
+pub fn get_sessions(state: State<'_, AppState>) -> Vec<crate::history::Session> {
+    let events = state.activity.lock().unwrap().clone();
+    let playing = state.current_game().map(|g| g.place_id);
+    crate::history::sessions(&events, crate::roblox::activity::now_ms(), playing)
+}
+
+#[tauri::command]
+pub fn get_profiles(state: State<'_, AppState>) -> Vec<profiles::Profile> {
+    profiles::load(&state.profiles_path())
+}
+
+#[tauri::command]
+pub fn save_profiles(state: State<'_, AppState>, profiles: Vec<profiles::Profile>) -> Result<()> {
+    profiles::save(&state.profiles_path(), &profiles)
 }

@@ -3,12 +3,14 @@
   import type { LaunchStep } from "../types";
   import { installer, describe, percent } from "../install.svelte";
 
-  let { open = $bindable(false), step, error, updated = false }: {
+  let { open = $bindable(false), step, error, updated = false, profile = null }: {
     open?: boolean;
     step: LaunchStep | null;
     error: string | null;
     /** Show the "Updating Roblox" step (only when an update ran). */
     updated?: boolean;
+    /** Per-game profile in use. */
+    profile?: string | null;
   } = $props();
 
   const steps = $derived<{ id: LaunchStep; label: string }[]>([
@@ -39,6 +41,9 @@
         <button class="btn btn-ghost btn-icon" aria-label="Close" onclick={() => (open = false)}><X class="h-4 w-4" /></button>
       </div>
 
+      {#if profile}
+        <p class="mb-4 -mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent/12 px-2.5 py-1 text-xs font-medium text-accent">Profile: {profile}</p>
+      {/if}
       <ol class="mb-5 flex flex-col gap-2.5">
         {#each steps as s, i (s.id)}
           {@const done = index > i}

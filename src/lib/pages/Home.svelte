@@ -8,6 +8,7 @@
   import { places, loadPlaces, joinUrl } from "../places.svelte";
   import { installer, installRoblox, describe, percent } from "../install.svelte";
   import { nowPlaying, currentPlace, hasLive } from "../nowPlaying.svelte";
+  import { profileFor } from "../profiles.svelte";
   import type { ActivityEvent, Status, VersionInfo } from "../types";
 
   let { onnavigate }: { onnavigate: (p: Page) => void } = $props();
@@ -252,7 +253,9 @@
           <GameIcon url={place?.iconUrl} size={48} />
           <div class="min-w-0 flex-1">
             <div class="truncate text-[13.5px] font-medium">{place?.name ?? `Place ${e.placeId}`}</div>
-            <div class="truncate text-xs text-muted">{place?.creator ? `${place.creator} · ` : ""}{ago(e.at)}</div>
+            <div class="truncate text-xs text-muted">
+              {#if profileFor(e.placeId!)}<span class="text-accent">{profileFor(e.placeId!)?.name}</span> · {/if}{place?.creator ? `${place.creator} · ` : ""}{ago(e.at)}
+            </div>
           </div>
           <button class="btn btn-secondary btn-icon" title="Play again" aria-label="Play {place?.name ?? e.placeId} again" onclick={() => play(joinUrl(e.placeId!))}>
             <Play class="h-4 w-4" />

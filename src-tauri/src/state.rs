@@ -94,6 +94,7 @@ impl AppState {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
         let roblox_dir = app.path().app_local_data_dir()?.join("Roblox");
+        let activity = crate::history::load(&config_dir.join("history.jsonl"));
         Ok(Self {
             config_dir,
             roblox_dir,
@@ -104,7 +105,7 @@ impl AppState {
             live_details: Mutex::new(LiveDetails::default()),
             asset_images: Mutex::new(HashMap::new()),
             latest: Mutex::new(None),
-            settings: Mutex::new(settings), activity: Mutex::new(Vec::new()), places: Mutex::new(HashMap::new()),
+            settings: Mutex::new(settings), activity: Mutex::new(activity), places: Mutex::new(HashMap::new()),
         })
     }
 
@@ -144,6 +145,35 @@ impl AppState {
     pub fn set_live_details(&self, app: &AppHandle, details: LiveDetails) {
         *self.live_details.lock().unwrap() = details.clone();
         let _ = tauri::Emitter::emit(app, "game://details", details);
+    }
+
+    pub fn profiles_path(&self) -> PathBuf {
+        self.config_dir.join("profiles.json")
+    }
+
+    pub fn history_path(&self) -> PathBuf {
+        self.config_dir.join("history.jsonl")
+    }
+
+    pub fn imported_logs_path(&self) -> PathBuf {
+        self.config_dir.join("imported-logs.json")
+    }
+
+    /// Keep an event in memory and append it to history.jsonl.
+    pub fn record_event(&self, event: ActivityEvent) {
+        let _ = crate::history::append(&self.history_path(), std::slice::from_ref(&event));
+        self.activity.lock().unwrap().push(event);
+    }
+
+    /// Add events imported from old logs (kept in time order).
+    pub fn add_history(&self, events: Vec<ActivityEvent>) {
+        if events.is_empty() {
+            return;
+        }
+        let _ = crate::history::append(&self.history_path(), &events);
+        let mut all = self.activity.lock().unwrap();
+        all.extend(events);
+        all.sort_by_key(|e| e.at);
     }
 
     pub fn roblox_dir(&self) -> PathBuf {

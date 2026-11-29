@@ -6,7 +6,9 @@ import type {
   DiscordStatus,
   GameStats,
   LiveDetails,
+  Profile,
   ServerInfo,
+  Session,
   FastFlags,
   InstallProgress,
   RobloxInstall,
@@ -69,6 +71,9 @@ export const api = {
 
   activityHistory: () => call<ActivityEvent[]>("get_activity_history", undefined, () => mock.activity),
   registerHandler: () => call<void>("register_protocol_handler"),
+  profiles: () => call<Profile[]>("get_profiles", undefined, () => mockProfiles),
+  saveProfiles: (profiles: Profile[]) => call<void>("save_profiles", { profiles }, () => void (mockProfiles = profiles)),
+  sessions: () => call<Session[]>("get_sessions", undefined, () => mockSessions()),
   liveDetails: () => call<LiveDetails>("get_live_details", undefined, () => mockLive),
   gameStats: (placeId: number) =>
     call<GameStats>("get_game_stats", { placeId }, () => ({
@@ -81,8 +86,9 @@ export const api = {
   installRoblox: () => call<RobloxInstall>("install_roblox", undefined, () => mockInstall()),
   placeDetails: (placeIds: number[]) =>
     call<PlaceDetails[]>("get_place_details", { placeIds }, () =>
-      placeIds.map((placeId, i) =>
-        mockGames[placeId] ?? { placeId, name: ["Pet Simulator", "Obby Tower", "Racing League"][i % 3], creator: "Mock Studio", iconUrl: null, thumbnailUrl: null },
+      placeIds.map(
+        (placeId) =>
+          mockGames[placeId] ?? { placeId, universeId: 0, name: mockNames[placeId] ?? `Mock game ${placeId}`, creator: "Mock Studio", iconUrl: null, thumbnailUrl: null },
       ),
     ),
 };
@@ -168,17 +174,33 @@ export const emptyLive = (): LiveDetails => ({
   largeImage: { cleared: false, url: null, text: null },
 });
 let mockLive = emptyLive();
+let mockProfiles: Profile[] = [
+  { id: "mock-1", name: "Competitive", placeIds: [286090429], flags: { DFIntTaskSchedulerTargetFps: 240 }, mods: [] },
+];
+
+/** Which profile a launch is using (sent before FastFlags are written). */
+export async function onLaunchProfile(cb: (name: string) => void): Promise<UnlistenFn> {
+  if (!inTauri) return () => {};
+  return listen<string>("launch://profile", (e) => cb(e.payload));
+}
 const mockLiveListeners = new Set<(d: LiveDetails) => void>();
 
 // Browser preview only: real Roblox image URLs (their CDN allows cross-origin reads).
 const mockGames: Record<number, PlaceDetails> = {
   920587237: {
     placeId: 920587237,
+    universeId: 383310974,
     name: "Adopt Me!",
     creator: "Uplift Games",
     iconUrl: "https://tr.rbxcdn.com/180DAY-1a37a7571350d45f22ae0b2f220e0e6f/512/512/Image/Png/noFilter",
     thumbnailUrl: "https://tr.rbxcdn.com/180DAY-d4ed2f3db5d82bab32013b42dd60cea8/768/432/Image/Png/noFilter",
   },
+};
+const mockNames: Record<number, string> = {
+  286090429: "Arsenal",
+  189707: "Natural Disaster Survival",
+  2753915549: "Blox Fruits",
+  606849621: "Jailbreak",
 };
 const mockGameListeners = new Set<(g: CurrentGame | null) => void>();
 if (!inTauri && typeof window !== "undefined") {
@@ -200,4 +222,27 @@ if (!inTauri && typeof window !== "undefined") {
       mockGameListeners.forEach((cb) => cb(null));
     },
   };
+}
+
+/** Browser preview: ~60 days of plausible play, the same every reload. */
+function mockSessions(): Session[] {
+  const places = [920587237, 286090429, 189707, 2753915549, 606849621];
+  const out: Session[] = [];
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const day = 86_400_000;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  for (let d = 60; d >= 0; d--) {
+    if (rand() < 0.3) continue; // days off
+    const sessions = 1 + Math.floor(rand() * 3);
+    for (let i = 0; i < sessions; i++) {
+      const start = today.getTime() - d * day + (16 + rand() * 6) * 3_600_000;
+      const minutes = 5 + rand() * (rand() < 0.2 ? 150 : 50);
+      const placeId = places[Math.floor(Math.pow(rand(), 1.6) * places.length)];
+      if (start > Date.now()) continue;
+      out.push({ placeId, jobId: null, serverIp: null, start, end: Math.min(Date.now(), start + minutes * 60_000), ongoing: false, teleport: false });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
 }

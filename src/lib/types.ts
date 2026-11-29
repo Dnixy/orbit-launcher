@@ -75,6 +75,7 @@ export interface ActivityEvent {
 
 export interface PlaceDetails {
   placeId: number;
+  universeId: number;
   name: string;
   creator: string | null;
   iconUrl: string | null;
@@ -146,4 +147,27 @@ export interface ServerInfo {
   maxPlayers: number;
   ping: number | null;
   fps: number | null;
+}
+
+/** One stretch of play in one place, from saved history. */
+export interface Session {
+  placeId: number;
+  jobId: string | null;
+  serverIp: string | null;
+  start: number;
+  end: number;
+  ongoing: boolean;
+  /** Came from teleporting, not a fresh launch. */
+  teleport: boolean;
+}
+
+/** FastFlags and mods for particular games. */
+export interface Profile {
+  id: string;
+  name: string;
+  placeIds: number[];
+  /** Layered on top of your global FastFlags. */
+  flags: FastFlags;
+  /** Mods to use instead of the global selection; null = same as global. */
+  mods: string[] | null;
 }

@@ -1,10 +1,10 @@
 <script lang="ts" module>
-  export type Page = "home" | "integrations" | "mods" | "flags" | "appearance" | "behaviour" | "activity" | "about";
+  export type Page = "home" | "stats" | "profiles" | "integrations" | "mods" | "flags" | "appearance" | "behaviour" | "activity" | "about";
 </script>
 
 <script lang="ts">
   import type { LucideIcon } from "@lucide/svelte";
-  import { House, Plug, Puzzle, Flag, Palette, SlidersHorizontal, History, Info } from "@lucide/svelte";
+  import { House, Plug, Puzzle, Flag, Palette, SlidersHorizontal, History, Info, ChartColumn, Layers } from "@lucide/svelte";
   import GameIcon from "./GameIcon.svelte";
   import { nowPlaying, currentPlace } from "../nowPlaying.svelte";
 
@@ -13,6 +13,8 @@
   type Item = { id: Page; label: string; icon: LucideIcon };
   const main: Item[] = [
     { id: "home", label: "Home", icon: House },
+    { id: "stats", label: "Your Roblox", icon: ChartColumn },
+    { id: "profiles", label: "Profiles", icon: Layers },
     { id: "integrations", label: "Integrations", icon: Plug },
     { id: "mods", label: "Mods", icon: Puzzle },
     { id: "flags", label: "FastFlags", icon: Flag },

@@ -73,6 +73,21 @@ cd src-tauri && cargo test -- --ignored live_
   `src-tauri/src/roblox/rpc.rs`. Games that don't print them (Arsenal, for
   one) only get the stats.
 
+## History, stats and profiles
+
+- **History** is saved to `history.jsonl` in Orbit's config folder, with each
+  event's real time taken from the Roblox log line. On startup Orbit also
+  imports the Roblox logs already on the computer (once each, tracked in
+  `imported-logs.json`). "Your Roblox" turns it into play time per day/month,
+  streaks, longest session and top games.
+- **Profiles** (`profiles.json`) give games their own FastFlags (layered over
+  the global ones) and mod selection. Orbit reads the game from the launch
+  link, so they apply to website launches and Orbit's Play/Rejoin. FastFlags
+  load when Roblox starts, so in-game teleports keep the launched profile.
+- **Mods are reversible**: Roblox's original files are backed up to
+  `content/.orbit-backup` before a mod replaces them and restored when the
+  mod is turned off.
+
 ## Discord Rich Presence
 
 Orbit talks to the Discord app on your computer (no login, no token). While
@@ -102,7 +117,9 @@ src/                    Svelte UI
   lib/*.svelte.ts       shared state: settings, launch progress, game details
 src-tauri/src/
   main.rs               app setup, link handling (argv on Windows, Apple Events on macOS)
-  commands.rs           functions the UI calls; `launch()` = update → flags → mods → start Roblox
+  commands.rs           functions the UI calls; `launch()` = update → profile → flags → mods → start Roblox
+  history.rs            saved history, log import, sessions
+  profiles.rs           per-game FastFlags and mods
   discord.rs            Rich Presence thread: reconnects, builds the card from game activity
   state.rs              settings + paths in the per-user config folder
   platform/             the only place that knows about the OS

@@ -9,18 +9,22 @@
   import Behaviour from "./lib/pages/Behaviour.svelte";
   import Activity from "./lib/pages/Activity.svelte";
   import About from "./lib/pages/About.svelte";
+  import Stats from "./lib/pages/Stats.svelte";
+  import Profiles from "./lib/pages/Profiles.svelte";
   import { inTauri } from "./lib/api";
   import { loadSettings } from "./lib/settings.svelte";
   import { launch, listenForLaunches } from "./lib/launch.svelte";
   import { listenForInstalls } from "./lib/install.svelte";
   import { listenForGame, currentBackdrop, nowPlaying } from "./lib/nowPlaying.svelte";
   import { store } from "./lib/settings.svelte";
+  import { loadProfiles } from "./lib/profiles.svelte";
   import { fade } from "svelte/transition";
 
   let page = $state<Page>("home");
 
   $effect(() => {
     loadSettings();
+    loadProfiles();
     const offLaunch = listenForLaunches();
     const offInstall = listenForInstalls();
     const offGame = listenForGame();
@@ -31,7 +35,7 @@
     };
   });
 
-  const pages = { integrations: Integrations, mods: Mods, flags: FastFlags, appearance: Appearance, behaviour: Behaviour, activity: Activity, about: About };
+  const pages = { stats: Stats, profiles: Profiles, integrations: Integrations, mods: Mods, flags: FastFlags, appearance: Appearance, behaviour: Behaviour, activity: Activity, about: About };
   // In-game theme: the game's thumbnail, blurred, behind every page.
   const backdrop = $derived(store.settings?.matchGameTheme && nowPlaying.game ? currentBackdrop() : null);
 
@@ -64,4 +68,4 @@
   </main>
 </div>
 
-<LaunchDialog bind:open={launch.open} step={launch.step} error={launch.error} updated={launch.updated} />
+<LaunchDialog bind:open={launch.open} step={launch.step} error={launch.error} updated={launch.updated} profile={launch.profile} />
