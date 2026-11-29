@@ -1,0 +1,57 @@
+# Push a tag like v0.1.0 (or run it by hand) to build installers for every OS:
+#   macOS:   Orbit_x.y.z_aarch64.dmg (Apple Silicon), Orbit_x.y.z_x64.dmg (Intel)
+#   Windows: Orbit_x.y.z_x64-setup.exe (NSIS), Orbit_x.y.z_x64_en-US.msi
+# They're attached to a draft GitHub release for you to review and publish.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target aarch64-apple-darwin
+          - os: macos-latest
+            args: --target x86_64-apple-darwin
+          - os: windows-latest
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Discord application ID for Rich Presence (see README).
+          ORBIT_DISCORD_CLIENT_ID: ${{ secrets.ORBIT_DISCORD_CLIENT_ID }}
+          # Optional code signing. Without these the installers still work, but
+          # macOS and Windows show an "unidentified developer" warning.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Orbit v__VERSION__
+          releaseBody: See the assets below for your OS.
+          releaseDraft: true
+          args: ${{ matrix.args }}

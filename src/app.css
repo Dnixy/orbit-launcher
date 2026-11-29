@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+/*
+ * Fluent-style tokens. Dark is the default; light applies when the user picks
+ * it, or follows the OS when the theme is "system".
+ * --color-accent is overwritten at runtime from Settings → Appearance.
+ */
+@theme {
+  --color-bg: #111318;
+  --color-sidebar: #16181f;
+  --color-surface: #1c1f27;
+  --color-surface-hover: #232731;
+  --color-surface-2: #282c37;
+  --color-border: #2c303b;
+  --color-border-strong: #3a3f4c;
+  --color-text: #eceef3;
+  --color-muted: #9aa1b2;
+  --color-subtle: #6b7285;
+  --color-accent: #6d8bff;
+  --color-accent-fg: #ffffff;
+  --color-ok: #3ecf8e;
+  --color-warn: #f5b74f;
+  --color-danger: #ff6b6b;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-pop-in: pop-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+
+:root[data-theme="light"] {
+  --color-bg: #f3f4f7;
+  --color-sidebar: #eaecf1;
+  --color-surface: #ffffff;
+  --color-surface-hover: #f7f8fa;
+  --color-surface-2: #eceef3;
+  --color-border: #e1e4ea;
+  --color-border-strong: #cfd3dc;
+  --color-text: #14161c;
+  --color-muted: #5b6273;
+  --color-subtle: #8a91a2;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --color-bg: #f3f4f7;
+    --color-sidebar: #eaecf1;
+    --color-surface: #ffffff;
+    --color-surface-hover: #f7f8fa;
+    --color-surface-2: #eceef3;
+    --color-border: #e1e4ea;
+    --color-border-strong: #cfd3dc;
+    --color-text: #14161c;
+    --color-muted: #5b6273;
+    --color-subtle: #8a91a2;
+  }
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+#app {
+  height: 100%;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+}
+
+/* Thin, unobtrusive scrollbars on both platforms. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,border-color,filter,transform] duration-100 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-accent-fg hover:brightness-110;
+  }
+  .btn-secondary {
+    @apply border-border bg-surface-2 text-text hover:border-border-strong hover:bg-surface-hover;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-text;
+  }
+  .btn-icon {
+    @apply px-2;
+  }
+  .field {
+    @apply w-full rounded-md border border-border bg-bg px-3 py-1.5 text-[13px] text-text transition-colors placeholder:text-subtle;
+    @apply hover:border-border-strong focus:border-accent focus:outline-none;
+  }
+}
