@@ -33,6 +33,8 @@ export interface Settings {
   autoUpdate: boolean;
   disabledMods: string[];
   theme: Theme;
+  /** Tint Orbit with the colours of the game you're playing. */
+  matchGameTheme: boolean;
   /** Hex colour, e.g. "#6d8bff". */
   accent: string;
 }
@@ -76,6 +78,14 @@ export interface PlaceDetails {
   name: string;
   creator: string | null;
   iconUrl: string | null;
+  /** Wide 768×432 thumbnail. */
+  thumbnailUrl: string | null;
+}
+
+export interface CurrentGame {
+  placeId: number;
+  jobId: string | null;
+  startedAt: number;
 }
 
 export interface Presence {
@@ -83,12 +93,14 @@ export interface Presence {
   details: string;
   state: string;
   detailsUrl: string | null;
-  /** Image URL, or a Discord art asset key like "orbit". */
-  largeImage: string;
+  /** Image URL, or a Discord art asset key like "orbit". Null when the game removed it. */
+  largeImage: string | null;
   largeText: string;
   smallImage: string | null;
   smallText: string | null;
-  startedAt: number;
+  startedAt: number | null;
+  /** Countdown end, e.g. a game's round timer. */
+  endsAt: number | null;
   buttons: { label: string; url: string }[];
 }
 
@@ -97,4 +109,41 @@ export interface DiscordStatus {
   enabled: boolean;
   connected: boolean;
   presence: Presence | null;
+}
+
+/** A timestamp a game controls: Orbit's default, removed, or a set time. */
+export type Stamp = { kind: "default" } | { kind: "cleared" } | { kind: "at"; ms: number };
+
+export interface LiveImage {
+  cleared: boolean;
+  url: string | null;
+  text: string | null;
+}
+
+/** What the current game reports about itself (Bloxstrap's message format). */
+export interface LiveDetails {
+  details: string | null;
+  state: string | null;
+  timeStart: Stamp;
+  timeEnd: Stamp;
+  smallImage: LiveImage;
+  largeImage: LiveImage;
+}
+
+export interface GameStats {
+  playing: number;
+  visits: number;
+  favorites: number;
+  upVotes: number;
+  downVotes: number;
+  maxPlayers: number;
+  genre: string | null;
+  updated: string | null;
+}
+
+export interface ServerInfo {
+  playing: number;
+  maxPlayers: number;
+  ping: number | null;
+  fps: number | null;
 }

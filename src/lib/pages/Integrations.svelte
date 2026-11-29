@@ -30,6 +30,7 @@
     smallImage: "orbit",
     smallText: "Launched with Orbit",
     startedAt: Date.now() - 84_000,
+    endsAt: null,
     buttons: [{ label: "View game", url: "https://www.roblox.com" }, ...(store.settings?.discordAllowJoin ? [{ label: "Join server", url: "https://www.roblox.com" }] : [])],
   });
   const preview = $derived(previewMode === "game" || !discord?.presence ? sample : discord.presence);

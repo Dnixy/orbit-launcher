@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { nowPlaying } from "./nowPlaying.svelte";
 import type { Settings } from "./types";
 
 /** One shared copy of the settings for every page. */
@@ -21,9 +22,13 @@ export function applyAppearance() {
   const s = store.settings;
   if (!s) return;
   const root = document.documentElement;
+  // While you're in a game, its colour wins over the chosen accent.
+  const gameAccent = s.matchGameTheme ? nowPlaying.accent : null;
+  const accent = gameAccent ?? s.accent;
   root.dataset.theme = s.theme;
-  root.style.setProperty("--color-accent", s.accent);
-  root.style.setProperty("--color-accent-fg", readableOn(s.accent));
+  root.dataset.inGame = String(Boolean(gameAccent));
+  root.style.setProperty("--color-accent", accent);
+  root.style.setProperty("--color-accent-fg", readableOn(accent));
 }
 
 /** Black or white text, whichever reads better on the accent colour. */

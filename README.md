@@ -58,6 +58,21 @@ Live install tests (download real Roblox builds into a temp folder):
 cd src-tauri && cargo test -- --ignored live_
 ```
 
+## While you're in a game
+
+- **Game theme** (Appearance → Match the game you're playing): the accent
+  colour comes from the game's thumbnail (dominant colourful hue, clamped to
+  stay readable), and the thumbnail shows blurred behind every page.
+- **Game stats**: players online, your server's player count and ping (when
+  it's in the first 500 public servers), like ratio, visits, genre. Stats
+  refresh every minute, the server search every 3 minutes (Roblox rate
+  limits its server list).
+- **Live details from the game**: games that print Bloxstrap-format messages
+  (`[BloxstrapRPC] {"command":"SetRichPresence",…}`) show their round, mode
+  or score in Orbit and on Discord. Same rules as Bloxstrap/Corestrap, see
+  `src-tauri/src/roblox/rpc.rs`. Games that don't print them (Arsenal, for
+  one) only get the stats.
+
 ## Discord Rich Presence
 
 Orbit talks to the Discord app on your computer (no login, no token). While
@@ -100,7 +115,8 @@ src-tauri/src/
     mods.rs             folders that mirror `content/`, copied on launch
     activity.rs         follows the newest log and emits join/leave events
     version.rs          latest client version from Roblox's API
-    games.rs            game names and icons from Roblox's public APIs
+    games.rs            game names, icons, thumbnails, stats and server lookup
+    rpc.rs              live details games report (Bloxstrap message format)
     install/            installs and updates Roblox into Orbit's own folder
       windows_pkg.rs    Windows: ~20 zip packages from the manifest, MD5-checked
       macos_app.rs      macOS: one app zip per CPU (Apple Silicon / Intel), unpacked with ditto

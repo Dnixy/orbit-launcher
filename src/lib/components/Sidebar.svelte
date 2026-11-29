@@ -5,6 +5,8 @@
 <script lang="ts">
   import type { LucideIcon } from "@lucide/svelte";
   import { House, Plug, Puzzle, Flag, Palette, SlidersHorizontal, History, Info } from "@lucide/svelte";
+  import GameIcon from "./GameIcon.svelte";
+  import { nowPlaying, currentPlace } from "../nowPlaying.svelte";
 
   let { page = $bindable<Page>("home") }: { page?: Page } = $props();
 
@@ -48,7 +50,24 @@
   <div class="flex flex-col gap-0.5">
     {#each main as item (item.id)}{@render navItem(item)}{/each}
   </div>
-  <div class="mt-auto flex flex-col gap-0.5 border-t border-border pt-2">
+  {#if nowPlaying.game}
+    {@const place = currentPlace()}
+    <button
+      type="button"
+      class="mt-auto mb-2 flex items-center gap-2.5 rounded-lg border border-accent/30 bg-accent/10 p-2 text-left transition-colors hover:bg-accent/15 animate-fade-in"
+      onclick={() => (page = "home")}
+      title="Now playing"
+    >
+      <GameIcon url={place?.iconUrl} size={32} />
+      <span class="min-w-0 flex-1">
+        <span class="flex items-center gap-1.5 text-[11px] font-medium text-accent">
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-accent"></span> Playing
+        </span>
+        <span class="block truncate text-xs font-medium">{place?.name ?? "Roblox"}</span>
+      </span>
+    </button>
+  {/if}
+  <div class="{nowPlaying.game ? '' : 'mt-auto'} flex flex-col gap-0.5 border-t border-border pt-2">
     {#each footer as item (item.id)}{@render navItem(item)}{/each}
   </div>
 </nav>

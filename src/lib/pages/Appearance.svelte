@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Monitor, Moon, Sun, SwatchBook, Check, Pipette } from "@lucide/svelte";
+  import { Monitor, Moon, Sun, SwatchBook, Check, Pipette, Gamepad2 } from "@lucide/svelte";
+  import Switch from "../components/Switch.svelte";
+  import { nowPlaying } from "../nowPlaying.svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import SettingGroup from "../components/SettingGroup.svelte";
   import SettingRow from "../components/SettingRow.svelte";
@@ -25,7 +27,20 @@
       </SettingRow>
     </SettingGroup>
 
+    <SettingGroup title="While you play">
+      <SettingRow
+        icon={Gamepad2}
+        title="Match the game you're playing"
+        description="Takes the main colour from the game's thumbnail and shows the thumbnail behind Orbit until you leave."
+      >
+        <Switch label="Match the game you're playing" checked={store.settings.matchGameTheme} onchange={(v) => updateSettings({ matchGameTheme: v })} />
+      </SettingRow>
+    </SettingGroup>
+
     <SettingGroup title="Accent colour">
+      {#if store.settings.matchGameTheme && nowPlaying.accent}
+        <p class="px-1 text-xs text-muted">You're in a game, so its colour is showing. Your accent comes back when you leave.</p>
+      {/if}
       <div class="rounded-lg border border-border bg-surface p-4">
         <div class="mb-3 flex items-center gap-4">
           <SwatchBook class="h-5 w-5 text-muted" strokeWidth={1.75} />

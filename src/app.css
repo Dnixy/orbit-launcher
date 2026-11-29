@@ -66,6 +66,17 @@
   }
 }
 
+/* Registered so the accent can animate when a game's colour comes in. */
+@property --color-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #6d8bff;
+}
+
+:root {
+  transition: --color-accent 700ms ease;
+}
+
 html,
 body {
   height: 100%;

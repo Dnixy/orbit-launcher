@@ -14,10 +14,14 @@ use regex::Regex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use super::{
+    games,
+    rpc::{self, LiveDetails, SetRichPresence},
+};
 use crate::{
     discord::{DiscordHandle, Msg},
     platform,
-    state::AppState,
+    state::{AppState, CurrentGame},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -111,15 +115,32 @@ pub fn spawn_watcher(app: AppHandle) {
 
             while let Some(end) = pending.find('\n') {
                 let line: String = pending.drain(..=end).collect();
+                if let Some(update) = rpc::parse_line(&line) {
+                    apply_live_details(&app, update);
+                    continue;
+                }
                 if let Some(event) = parse_line(&line) {
                     app.state::<AppState>().activity.lock().unwrap().push(event.clone());
+                    let state = app.state::<AppState>();
                     match (event.kind, event.place_id) {
-                        (Kind::Joining, Some(place_id)) => app.state::<DiscordHandle>().send(Msg::Joined {
-                            place_id,
-                            job_id: event.job_id.clone(),
-                            at: event.at,
-                        }),
-                        (Kind::Left, _) => app.state::<DiscordHandle>().send(Msg::Left),
+                        (Kind::Joining, Some(place_id)) => {
+                            app.state::<DiscordHandle>().send(Msg::Joined {
+                                place_id,
+                                job_id: event.job_id.clone(),
+                                at: event.at,
+                            });
+                            state.set_current_game(
+                                &app,
+                                Some(CurrentGame { place_id, job_id: event.job_id.clone(), started_at: event.at }),
+                            );
+                            // A new server starts with nothing reported.
+                            state.set_live_details(&app, LiveDetails::default());
+                        }
+                        (Kind::Left, _) => {
+                            app.state::<DiscordHandle>().send(Msg::Left);
+                            state.set_current_game(&app, None);
+                            state.set_live_details(&app, LiveDetails::default());
+                        }
                         _ => {}
                     }
                     let _ = app.emit("roblox://activity", event);
@@ -127,6 +148,23 @@ pub fn spawn_watcher(app: AppHandle) {
             }
         }
     });
+}
+
+/// A game reported live details: merge them, resolve images, and pass them on.
+fn apply_live_details(app: &AppHandle, update: SetRichPresence) {
+    let state = app.state::<AppState>();
+    let resolve = |asset_id: u64| {
+        if let Some(url) = state.asset_images.lock().unwrap().get(&asset_id) {
+            return Some(url.clone());
+        }
+        let url = tauri::async_runtime::block_on(games::asset_image(asset_id))?;
+        state.asset_images.lock().unwrap().insert(asset_id, url.clone());
+        Some(url)
+    };
+    let mut details = state.live_details();
+    details.apply(update, resolve);
+    state.set_live_details(app, details.clone());
+    app.state::<DiscordHandle>().send(Msg::Details(details));
 }
 
 #[cfg(test)]

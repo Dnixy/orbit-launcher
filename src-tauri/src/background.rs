@@ -108,6 +108,7 @@ pub fn watch_roblox(app: &AppHandle) {
                 continue;
             }
             app.state::<DiscordHandle>().send(Msg::Left);
+            app.state::<AppState>().set_current_game(&app, None);
             app.state::<AppState>().watching_roblox.store(false, Ordering::SeqCst);
             if in_background(&app) {
                 app.exit(0);

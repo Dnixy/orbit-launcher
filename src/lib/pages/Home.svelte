@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Play, Flag, Puzzle, MessageCircle, FolderOpen, ExternalLink, RotateCw, LoaderCircle, Download } from "@lucide/svelte";
+  import { Play, Flag, Puzzle, MessageCircle, FolderOpen, ExternalLink, RotateCw, LoaderCircle, Download, Users, Server, ThumbsUp, Eye, Timer } from "@lucide/svelte";
   import type { Page } from "../components/Sidebar.svelte";
   import GameIcon from "../components/GameIcon.svelte";
   import { api } from "../api";
@@ -7,6 +7,7 @@
   import { launch, play } from "../launch.svelte";
   import { places, loadPlaces, joinUrl } from "../places.svelte";
   import { installer, installRoblox, describe, percent } from "../install.svelte";
+  import { nowPlaying, currentPlace, hasLive } from "../nowPlaying.svelte";
   import type { ActivityEvent, Status, VersionInfo } from "../types";
 
   let { onnavigate }: { onnavigate: (p: Page) => void } = $props();
@@ -49,6 +50,52 @@
   const source = $derived(status?.install ? (status.install.managed ? "Installed by Orbit" : "Official Roblox install") : null);
   const dot = { muted: "bg-subtle", danger: "bg-danger", ok: "bg-ok", warn: "bg-warn" } as const;
 
+  // Ticking play timer for the "Now playing" hero.
+  let now = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(t);
+  });
+  const playing = $derived(nowPlaying.game ? { game: nowPlaying.game, place: currentPlace() } : null);
+  const elapsed = $derived.by(() => {
+    if (!playing) return "";
+    const s = Math.max(0, Math.floor((now - playing.game.startedAt) / 1000));
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
+    return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+  });
+
+  const countdown = $derived.by(() => {
+    const end = nowPlaying.live.timeEnd;
+    if (end.kind !== "at") return null;
+    const s = Math.max(0, Math.floor((end.ms - now) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  });
+
+  // 6338286589 → "6.3B"
+  const compact = (n: number) => new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  const rating = (up: number, down: number) => (up + down ? `${Math.round((up / (up + down)) * 100)}%` : "—");
+  const statTiles = $derived.by(() => {
+    const st = nowPlaying.stats;
+    if (!st) return [];
+    const server = nowPlaying.server;
+    return [
+      { icon: Users, label: "Playing now", value: st.playing.toLocaleString() },
+      {
+        icon: Server,
+        label: "Your server",
+        value: server ? `${server.playing}/${server.maxPlayers}` : `max ${st.maxPlayers}`,
+        hint: server
+          ? server.ping != null ? `${server.ping} ms ping` : undefined
+          : nowPlaying.serverStatus === "not-found" ? "Too many servers to find yours"
+          : nowPlaying.serverStatus === "unavailable" ? "Couldn't check right now"
+          : "Looking…",
+      },
+      { icon: ThumbsUp, label: "Liked", value: rating(st.upVotes, st.downVotes), hint: `${compact(st.upVotes + st.downVotes)} votes` },
+      { icon: Eye, label: "Visits", value: compact(st.visits), hint: `${compact(st.favorites)} favourites` },
+    ];
+  });
+
   const ago = (ms: number) => {
     const m = Math.round((Date.now() - ms) / 60000);
     if (m < 1) return "just now";
@@ -59,6 +106,46 @@
 </script>
 
 <!-- Hero -->
+{#if playing}
+  {@const thumb = playing.place?.thumbnailUrl ?? playing.place?.iconUrl}
+  <section class="relative mb-6 h-[232px] overflow-hidden rounded-2xl border border-border bg-surface animate-fade-in">
+    {#if thumb}<img src={thumb} alt="" class="absolute inset-0 h-full w-full object-cover" />{/if}
+    <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/5"></div>
+    <div class="relative flex h-full items-end justify-between gap-6 p-7 text-white">
+      <div class="flex min-w-0 items-end gap-4">
+        <GameIcon url={playing.place?.iconUrl} size={68} />
+        <div class="min-w-0">
+          <p class="mb-1 flex items-center gap-2 text-xs font-medium tracking-wide text-white/75 uppercase">
+            <span class="h-2 w-2 animate-pulse rounded-full bg-accent"></span> Now playing
+          </p>
+          <h1 class="truncate font-display text-[30px] leading-tight font-semibold tracking-tight">{playing.place?.name ?? `Place ${playing.game.placeId}`}</h1>
+          <p class="mt-0.5 text-[13px] text-white/75">
+            {#if playing.place?.creator}by {playing.place.creator} · {/if}<span class="font-mono tabular-nums">{elapsed}</span>
+            {#if nowPlaying.stats?.genre}<span class="text-white/55"> · {nowPlaying.stats.genre}</span>{/if}
+          </p>
+          {#if hasLive()}
+            <!-- Reported by the game itself (Bloxstrap message format). -->
+            <div class="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[13px] backdrop-blur-md" title="Reported by the game">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
+              <span class="truncate font-medium">{nowPlaying.live.details ?? ""}</span>
+              {#if nowPlaying.live.details && nowPlaying.live.state}<span class="text-white/50">·</span>{/if}
+              <span class="truncate text-white/85">{nowPlaying.live.state ?? ""}</span>
+              {#if countdown}<span class="flex shrink-0 items-center gap-1 font-mono text-white/85 tabular-nums"><Timer class="h-3.5 w-3.5" />{countdown}</span>{/if}
+            </div>
+          {/if}
+        </div>
+      </div>
+      <a
+        class="btn btn-primary h-10 shrink-0 rounded-lg px-5"
+        href="https://www.roblox.com/games/{playing.game.placeId}"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <ExternalLink class="h-4 w-4" /> Game page
+      </a>
+    </div>
+  </section>
+{:else}
 <section
   class="relative mb-6 overflow-hidden rounded-2xl border border-border p-7"
   style="background:
@@ -112,6 +199,20 @@
     </div>
   </div>
 </section>
+{/if}
+
+{#if playing && statTiles.length}
+  <!-- Live game stats from Roblox, refreshed every minute -->
+  <div class="mb-3 grid grid-cols-4 gap-3 animate-fade-in">
+    {#each statTiles as t (t.label)}
+      <div class="rounded-xl border border-border bg-surface p-3.5" title={t.hint}>
+        <div class="mb-1 flex items-center gap-1.5 text-xs text-muted"><t.icon class="h-3.5 w-3.5" strokeWidth={1.75} /> {t.label}</div>
+        <div class="text-[17px] font-semibold tabular-nums">{t.value}</div>
+        {#if t.hint}<div class="truncate text-[11px] text-subtle">{t.hint}</div>{/if}
+      </div>
+    {/each}
+  </div>
+{/if}
 
 <!-- Quick status tiles -->
 <div class="mb-8 grid grid-cols-3 gap-3">

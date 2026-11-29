@@ -208,3 +208,27 @@ pub async fn get_place_details(app: AppHandle, place_ids: Vec<u64>) -> Result<Ve
 pub fn get_discord_status(discord: State<'_, DiscordHandle>) -> DiscordStatus {
     discord.status()
 }
+
+#[tauri::command]
+pub fn get_current_game(state: State<'_, AppState>) -> Option<crate::state::CurrentGame> {
+    state.current_game()
+}
+
+/// Live numbers for a game: players online, visits, votes, favourites.
+#[tauri::command]
+pub async fn get_game_stats(app: AppHandle, place_id: u64) -> Result<games::GameStats> {
+    let place = games::cached(&app, vec![place_id]).await?.pop().ok_or(Error::Other("Unknown game".into()))?;
+    games::stats(place.universe_id).await
+}
+
+/// Player count of the server you're in, if it's in the first pages of the
+/// public server list (huge games have too many servers to search).
+#[tauri::command]
+pub async fn get_server_info(place_id: u64, job_id: String) -> Result<Option<games::ServerInfo>> {
+    games::find_server(place_id, &job_id, 5).await
+}
+
+#[tauri::command]
+pub fn get_live_details(state: State<'_, AppState>) -> crate::roblox::rpc::LiveDetails {
+    state.live_details()
+}

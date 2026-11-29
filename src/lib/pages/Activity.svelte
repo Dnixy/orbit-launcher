@@ -32,6 +32,15 @@
     return out;
   });
 
+  // How long each join lasted: until the next join (teleport/new game) or leave.
+  // `events` is newest first, so the following event is the previous index.
+  const duration = (i: number, list: ActivityEvent[]) => {
+    const end = i > 0 ? list[i - 1].at : null;
+    if (end == null) return null; // still playing or no end seen
+    const m = Math.round((end - list[i].at) / 60000);
+    return m < 1 ? "under a minute" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  };
+
   const time = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 </script>
 
@@ -56,6 +65,7 @@
                   <div class="truncate text-[13.5px] font-medium">{place?.name ?? `Place ${e.placeId}`}</div>
                   <div class="flex items-center gap-1.5 text-xs text-muted">
                     {time(e.at)}
+                    {#if duration(events.indexOf(e), events)}<span class="text-subtle">·</span><span>played {duration(events.indexOf(e), events)}</span>{/if}
                     {#if e.serverIp}<span class="text-subtle">·</span><Server class="h-3 w-3" /><span class="font-mono">{e.serverIp}</span>{/if}
                   </div>
                 </div>

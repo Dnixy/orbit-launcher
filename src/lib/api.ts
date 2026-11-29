@@ -2,7 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ActivityEvent,
+  CurrentGame,
   DiscordStatus,
+  GameStats,
+  LiveDetails,
+  ServerInfo,
   FastFlags,
   InstallProgress,
   RobloxInstall,
@@ -19,9 +23,10 @@ export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 
 // ---- Browser mocks so the UI can be developed without the Rust side ----
 const mock = {
-  discord: { configured: true, enabled: true, connected: true, presence: { inGame: false, details: "In the launcher", state: "Picking a game", detailsUrl: null, largeImage: "orbit", largeText: "Orbit", smallImage: null, smallText: null, startedAt: Date.now() - 84_000, buttons: [] } } as DiscordStatus,
+  currentGame: null as CurrentGame | null,
+  discord: { configured: true, enabled: true, connected: true, presence: { inGame: false, details: "In the launcher", state: "Picking a game", detailsUrl: null, largeImage: "orbit", largeText: "Orbit", smallImage: null, smallText: null, startedAt: Date.now() - 84_000, endsAt: null, buttons: [] } } as DiscordStatus,
   status: { platform: "macos", launcherVersion: "0.1.0-dev", install: { path: "/Applications/Roblox.app", executable: "/Applications/Roblox.app/Contents/MacOS/RobloxPlayer", versionHash: "version-old", managed: true } } satisfies Status,
-  settings: { discordRpc: true, discordAllowJoin: false, fastFlagsEnabled: true, modsEnabled: true, afterLaunch: "background", autoUpdate: true, disabledMods: [], theme: "system", accent: "#6d8bff" } as Settings,
+  settings: { discordRpc: true, discordAllowJoin: false, fastFlagsEnabled: true, modsEnabled: true, afterLaunch: "background", autoUpdate: true, disabledMods: [], theme: "system", matchGameTheme: true, accent: "#6d8bff" } as Settings,
   flags: { DFIntTaskSchedulerTargetFps: 144, FFlagDebugGraphicsPreferVulkan: false } as FastFlags,
   mods: [
     { name: "Custom Font", path: "~/mods/Custom Font", fileCount: 3, enabled: true },
@@ -64,11 +69,21 @@ export const api = {
 
   activityHistory: () => call<ActivityEvent[]>("get_activity_history", undefined, () => mock.activity),
   registerHandler: () => call<void>("register_protocol_handler"),
+  liveDetails: () => call<LiveDetails>("get_live_details", undefined, () => mockLive),
+  gameStats: (placeId: number) =>
+    call<GameStats>("get_game_stats", { placeId }, () => ({
+      playing: 3628, visits: 6_338_286_589, favorites: 11_530_549, upVotes: 5_132_101, downVotes: 666_773, maxPlayers: 16, genre: "Deathmatch Shooter", updated: "2026-11-23T00:06:06Z",
+    })),
+  serverInfo: (placeId: number, jobId: string) =>
+    call<ServerInfo | null>("get_server_info", { placeId, jobId }, () => ({ playing: 11, maxPlayers: 16, ping: 37, fps: 59.9 })),
+  currentGame: () => call<CurrentGame | null>("get_current_game", undefined, () => mock.currentGame),
   discordStatus: () => call<DiscordStatus>("get_discord_status", undefined, () => mock.discord),
   installRoblox: () => call<RobloxInstall>("install_roblox", undefined, () => mockInstall()),
   placeDetails: (placeIds: number[]) =>
     call<PlaceDetails[]>("get_place_details", { placeIds }, () =>
-      placeIds.map((placeId, i) => ({ placeId, name: ["Pet Simulator", "Obby Tower", "Racing League"][i % 3], creator: "Mock Studio", iconUrl: null })),
+      placeIds.map((placeId, i) =>
+        mockGames[placeId] ?? { placeId, name: ["Pet Simulator", "Obby Tower", "Racing League"][i % 3], creator: "Mock Studio", iconUrl: null, thumbnailUrl: null },
+      ),
     ),
 };
 
@@ -124,4 +139,65 @@ export async function onInstallProgress(cb: (p: InstallProgress) => void): Promi
 export async function onDiscordStatus(cb: (s: DiscordStatus) => void): Promise<UnlistenFn> {
   if (!inTauri) return () => {};
   return listen<DiscordStatus>("discord://status", (e) => cb(e.payload));
+}
+
+/** Fires when you join, switch or leave a game. */
+export async function onCurrentGame(cb: (g: CurrentGame | null) => void): Promise<UnlistenFn> {
+  if (!inTauri) {
+    mockGameListeners.add(cb);
+    return () => mockGameListeners.delete(cb);
+  }
+  return listen<CurrentGame | null>("game://current", (e) => cb(e.payload));
+}
+
+/** Live details as the current game reports them. */
+export async function onLiveDetails(cb: (d: LiveDetails) => void): Promise<UnlistenFn> {
+  if (!inTauri) {
+    mockLiveListeners.add(cb);
+    return () => mockLiveListeners.delete(cb);
+  }
+  return listen<LiveDetails>("game://details", (e) => cb(e.payload));
+}
+
+export const emptyLive = (): LiveDetails => ({
+  details: null,
+  state: null,
+  timeStart: { kind: "default" },
+  timeEnd: { kind: "default" },
+  smallImage: { cleared: false, url: null, text: null },
+  largeImage: { cleared: false, url: null, text: null },
+});
+let mockLive = emptyLive();
+const mockLiveListeners = new Set<(d: LiveDetails) => void>();
+
+// Browser preview only: real Roblox image URLs (their CDN allows cross-origin reads).
+const mockGames: Record<number, PlaceDetails> = {
+  920587237: {
+    placeId: 920587237,
+    name: "Adopt Me!",
+    creator: "Uplift Games",
+    iconUrl: "https://tr.rbxcdn.com/180DAY-1a37a7571350d45f22ae0b2f220e0e6f/512/512/Image/Png/noFilter",
+    thumbnailUrl: "https://tr.rbxcdn.com/180DAY-d4ed2f3db5d82bab32013b42dd60cea8/768/432/Image/Png/noFilter",
+  },
+};
+const mockGameListeners = new Set<(g: CurrentGame | null) => void>();
+if (!inTauri && typeof window !== "undefined") {
+  // In the browser console: __orbitMock.play() / __orbitMock.stop()
+  (window as unknown as { __orbitMock: object }).__orbitMock = {
+    play(placeId = 920587237) {
+      mock.currentGame = { placeId, jobId: "mock-job", startedAt: Date.now() - 754_000 };
+      mockGameListeners.forEach((cb) => cb(mock.currentGame));
+    },
+    /** Pretend the game reported live details, e.g. a round. */
+    details(details = "Gun Game", state = "Round 3 · 12 kills", secondsLeft = 151) {
+      mockLive = { ...emptyLive(), details, state, timeEnd: { kind: "at", ms: Date.now() + secondsLeft * 1000 } };
+      mockLiveListeners.forEach((cb) => cb(mockLive));
+    },
+    stop() {
+      mock.currentGame = null;
+      mockLive = emptyLive();
+      mockLiveListeners.forEach((cb) => cb(mockLive));
+      mockGameListeners.forEach((cb) => cb(null));
+    },
+  };
 }

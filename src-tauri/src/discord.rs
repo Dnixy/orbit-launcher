@@ -18,7 +18,11 @@ use discord_rich_presence::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::roblox::{activity::now_ms, games};
+use crate::roblox::{
+    activity::now_ms,
+    games,
+    rpc::{LiveDetails, Stamp},
+};
 
 /// Your Discord application's ID (discord.com/developers → Applications).
 /// The application's name is the "Playing …" title on the card, so name it
@@ -46,12 +50,14 @@ pub struct Presence {
     pub details: String,
     pub state: String,
     pub details_url: Option<String>,
-    /// An image URL or an art asset key.
-    pub large_image: String,
+    /// An image URL or an art asset key; None when the game removed it.
+    pub large_image: Option<String>,
     pub large_text: String,
     pub small_image: Option<String>,
     pub small_text: Option<String>,
-    pub started_at: u64,
+    pub started_at: Option<u64>,
+    /// Countdown end (a game's round timer).
+    pub ends_at: Option<u64>,
     pub buttons: Vec<PresenceButton>,
 }
 
@@ -69,6 +75,8 @@ pub enum Msg {
     Settings { enabled: bool, allow_join: bool },
     Joined { place_id: u64, job_id: Option<String>, at: u64 },
     Left,
+    /// Live details the game reported (roblox::rpc).
+    Details(LiveDetails),
 }
 
 pub struct DiscordHandle {
@@ -91,6 +99,7 @@ struct Game {
     job_id: Option<String>,
     at: u64,
     details: Option<games::PlaceDetails>,
+    live: LiveDetails,
 }
 
 /// Start the presence thread. Returns the handle to manage in Tauri state.
@@ -120,9 +129,14 @@ pub fn spawn(app: AppHandle, enabled: bool, allow_join: bool) -> DiscordHandle {
                     let details = tauri::async_runtime::block_on(games::cached(&app, vec![place_id]))
                         .ok()
                         .and_then(|mut d| d.pop());
-                    game = Some(Game { place_id, job_id, at, details });
+                    game = Some(Game { place_id, job_id, at, details, live: LiveDetails::default() });
                 }
                 Ok(Msg::Left) => game = None,
+                Ok(Msg::Details(live)) => {
+                    if let Some(g) = game.as_mut() {
+                        g.live = live;
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
@@ -194,11 +208,12 @@ fn build(game: Option<&Game>, allow_join: bool, launcher_opened: u64) -> Presenc
             details: "In the launcher".into(),
             state: "Picking a game".into(),
             details_url: None,
-            large_image: LOGO.into(),
+            large_image: Some(LOGO.into()),
             large_text: "Orbit".into(),
             small_image: None,
             small_text: None,
-            started_at: launcher_opened,
+            started_at: Some(launcher_opened),
+            ends_at: None,
             buttons: Vec::new(),
         };
     };
@@ -214,39 +229,77 @@ fn build(game: Option<&Game>, allow_join: bool, launcher_opened: u64) -> Presenc
             });
         }
     }
+    let default_state = match g.details.as_ref().and_then(|d| d.creator.as_deref()) {
+        Some(creator) => format!("by {creator}"),
+        None => "In a game".into(),
+    };
+    let live = &g.live;
+    // The game's own details win; Discord needs at least 2 characters.
+    let text = |value: &Option<String>, fallback: &str| {
+        clip(value.as_deref().filter(|v| v.trim().chars().count() >= 2).unwrap_or(fallback))
+    };
+    let stamp = |s: Stamp, default: Option<u64>| match s {
+        Stamp::Default => default,
+        Stamp::Cleared => None,
+        Stamp::At { ms } => Some(ms),
+    };
+    let game_icon = g.details.as_ref().and_then(|d| d.icon_url.clone()).unwrap_or_else(|| LOGO.into());
+    let (large_image, large_text) = if live.large_image.cleared {
+        (None, clip(&name))
+    } else {
+        (Some(live.large_image.url.clone().unwrap_or(game_icon)), text(&live.large_image.text, &name))
+    };
+    let (small_image, small_text) = if live.small_image.cleared {
+        (None, None)
+    } else {
+        (
+            Some(live.small_image.url.clone().unwrap_or_else(|| LOGO.into())),
+            Some(text(&live.small_image.text, "Launched with Orbit")),
+        )
+    };
     Presence {
         in_game: true,
-        details: clip(&name),
-        state: clip(&match g.details.as_ref().and_then(|d| d.creator.as_deref()) {
-            Some(creator) => format!("by {creator}"),
-            None => "In a game".into(),
-        }),
+        // With live details, the game name moves to the image hover text.
+        details: text(&live.details, &name),
+        state: text(&live.state, &default_state),
         details_url: Some(page),
-        large_image: g.details.as_ref().and_then(|d| d.icon_url.clone()).unwrap_or_else(|| LOGO.into()),
-        large_text: clip(&name),
-        small_image: Some(LOGO.into()),
-        small_text: Some("Launched with Orbit".into()),
-        started_at: g.at,
+        large_image,
+        large_text,
+        small_image,
+        small_text,
+        started_at: stamp(live.time_start, Some(g.at)),
+        ends_at: stamp(live.time_end, None),
         buttons,
     }
 }
 
 fn to_activity(p: &Presence) -> Activity<'_> {
-    let mut assets = Assets::new().large_image(p.large_image.as_str()).large_text(p.large_text.as_str());
-    if let Some(url) = &p.details_url {
-        assets = assets.large_url(url.as_str());
-    }
-    if let (Some(image), Some(text)) = (&p.small_image, &p.small_text) {
-        assets = assets.small_image(image.as_str()).small_text(text.as_str());
-    }
     let mut activity = Activity::new()
         .activity_type(ActivityType::Playing)
         // In a game the member list reads "Playing Adopt Me!", not "Playing Roblox".
         .status_display_type(if p.in_game { StatusDisplayType::Details } else { StatusDisplayType::Name })
         .details(p.details.as_str())
-        .state(p.state.as_str())
-        .assets(assets)
-        .timestamps(Timestamps::new().start(p.started_at as i64));
+        .state(p.state.as_str());
+    if let Some(large) = &p.large_image {
+        let mut assets = Assets::new().large_image(large.as_str()).large_text(p.large_text.as_str());
+        if let Some(url) = &p.details_url {
+            assets = assets.large_url(url.as_str());
+        }
+        if let (Some(image), Some(text)) = (&p.small_image, &p.small_text) {
+            assets = assets.small_image(image.as_str()).small_text(text.as_str());
+        }
+        activity = activity.assets(assets);
+    }
+    let mut stamps = Timestamps::new();
+    if let Some(start) = p.started_at {
+        stamps = stamps.start(start as i64);
+    }
+    if let Some(end) = p.ends_at {
+        stamps = stamps.end(end as i64);
+    }
+    if p.started_at.is_some() || p.ends_at.is_some() {
+        activity = activity.timestamps(stamps);
+    }
     if let Some(url) = &p.details_url {
         activity = activity.details_url(url.as_str());
     }
@@ -265,11 +318,14 @@ mod tests {
             place_id: 920587237,
             job_id: job.map(String::from),
             at: 1_000,
+            live: LiveDetails::default(),
             details: Some(games::PlaceDetails {
                 place_id: 920587237,
+                universe_id: 383310974,
                 name: "Adopt Me!".into(),
                 creator: Some("Uplift Games".into()),
                 icon_url: Some("https://tr.rbxcdn.com/icon.png".into()),
+                thumbnail_url: None,
             }),
         }
     }
@@ -279,8 +335,8 @@ mod tests {
         let p = build(Some(&game(Some("abc"))), false, 0);
         assert_eq!(p.details, "Adopt Me!");
         assert_eq!(p.state, "by Uplift Games");
-        assert_eq!(p.large_image, "https://tr.rbxcdn.com/icon.png");
-        assert_eq!(p.started_at, 1_000);
+        assert_eq!(p.large_image.as_deref(), Some("https://tr.rbxcdn.com/icon.png"));
+        assert_eq!(p.started_at, Some(1_000));
         assert_eq!(p.buttons.len(), 1, "no join button unless allowed");
     }
 
@@ -291,10 +347,33 @@ mod tests {
     }
 
     #[test]
+    fn game_reported_details_win() {
+        let mut g = game(None);
+        g.live = LiveDetails {
+            details: Some("Gun Game".into()),
+            state: Some("12 kills".into()),
+            time_end: Stamp::At { ms: 9_000 },
+            ..Default::default()
+        };
+        let p = build(Some(&g), false, 0);
+        assert_eq!(p.details, "Gun Game");
+        assert_eq!(p.state, "12 kills");
+        assert_eq!(p.large_text, "Adopt Me!", "game name moves to the image hover text");
+        assert_eq!(p.ends_at, Some(9_000));
+        assert_eq!(p.started_at, Some(1_000));
+
+        g.live.large_image.cleared = true;
+        g.live.state = Some("x".into()); // too short for Discord: falls back
+        let p = build(Some(&g), false, 0);
+        assert_eq!(p.large_image, None);
+        assert_eq!(p.state, "by Uplift Games");
+    }
+
+    #[test]
     fn idle_card_uses_logo() {
         let p = build(None, true, 5);
         assert!(!p.in_game);
-        assert_eq!(p.large_image, "orbit");
+        assert_eq!(p.large_image.as_deref(), Some("orbit"));
         assert!(p.buttons.is_empty());
     }
 

@@ -58,6 +58,10 @@ fn main() {
             commands::get_place_details,
             commands::install_roblox,
             commands::get_discord_status,
+            commands::get_current_game,
+            commands::get_game_stats,
+            commands::get_server_info,
+            commands::get_live_details,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Orbit");

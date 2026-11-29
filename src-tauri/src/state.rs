@@ -11,8 +11,17 @@ use tauri::{AppHandle, Manager};
 
 use crate::{
     error::Result,
-    roblox::{activity::ActivityEvent, games::PlaceDetails, version::VersionInfo},
+    roblox::{activity::ActivityEvent, games::PlaceDetails, rpc::LiveDetails, version::VersionInfo},
 };
+
+/// The game you're in right now.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CurrentGame {
+    pub place_id: u64,
+    pub job_id: Option<String>,
+    pub started_at: u64,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -28,6 +37,8 @@ pub struct Settings {
     /// Update Roblox before launching when a new version is out.
     pub auto_update: bool,
     pub disabled_mods: Vec<String>,
+    /// Tint Orbit with the colours of the game you're playing.
+    pub match_game_theme: bool,
     /// "system", "dark" or "light".
     pub theme: String,
     /// Accent colour as a hex string.
@@ -44,6 +55,7 @@ impl Default for Settings {
             after_launch: "background".into(),
             auto_update: true,
             disabled_mods: Vec::new(),
+            match_game_theme: true,
             theme: "system".into(),
             accent: "#6d8bff".into(),
         }
@@ -60,6 +72,11 @@ pub struct AppState {
     /// Window closed while Roblox runs.
     pub background: AtomicBool,
     pub watching_roblox: AtomicBool,
+    current_game: Mutex<Option<CurrentGame>>,
+    /// What the current game reported about itself (see roblox::rpc).
+    live_details: Mutex<LiveDetails>,
+    /// Asset ID → image URL, for games' live-details images.
+    pub asset_images: Mutex<HashMap<u64, String>>,
     /// Latest Roblox version and when it was checked.
     pub latest: Mutex<Option<(VersionInfo, Instant)>>,
     pub settings: Mutex<Settings>,
@@ -83,6 +100,9 @@ impl AppState {
             installing: AtomicBool::new(false),
             background: AtomicBool::new(false),
             watching_roblox: AtomicBool::new(false),
+            current_game: Mutex::new(None),
+            live_details: Mutex::new(LiveDetails::default()),
+            asset_images: Mutex::new(HashMap::new()),
             latest: Mutex::new(None),
             settings: Mutex::new(settings), activity: Mutex::new(Vec::new()), places: Mutex::new(HashMap::new()),
         })
@@ -97,6 +117,33 @@ impl AppState {
     /// The user's FastFlags (source of truth, copied into Roblox on launch).
     pub fn flags_path(&self) -> PathBuf {
         self.config_dir.join("fastflags.json")
+    }
+
+    pub fn current_game(&self) -> Option<CurrentGame> {
+        self.current_game.lock().unwrap().clone()
+    }
+
+    /// Change the current game and tell the UI (`game://current`).
+    pub fn set_current_game(&self, app: &AppHandle, game: Option<CurrentGame>) {
+        // Teleporting within the same game keeps its start time.
+        let game = game.map(|mut g| {
+            if let Some(old) = self.current_game.lock().unwrap().as_ref().filter(|o| o.place_id == g.place_id) {
+                g.started_at = old.started_at;
+            }
+            g
+        });
+        *self.current_game.lock().unwrap() = game.clone();
+        let _ = tauri::Emitter::emit(app, "game://current", game);
+    }
+
+    pub fn live_details(&self) -> LiveDetails {
+        self.live_details.lock().unwrap().clone()
+    }
+
+    /// Replace the live details and tell the UI (`game://details`).
+    pub fn set_live_details(&self, app: &AppHandle, details: LiveDetails) {
+        *self.live_details.lock().unwrap() = details.clone();
+        let _ = tauri::Emitter::emit(app, "game://details", details);
     }
 
     pub fn roblox_dir(&self) -> PathBuf {
